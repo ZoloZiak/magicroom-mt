@@ -16,6 +16,7 @@ import HomeTemplate from '@/02-components/templates/HomeTemplate.astro';
 import AboutTemplate from '@/02-components/templates/AboutTemplate.astro';
 
 import { getBlogPosts } from '@/03-data/content';
+import { CONTENT_PAGES } from '@/05-lib/routes';
 
 const TEMPLATES = {
   home: HomeTemplate,
@@ -32,23 +33,10 @@ const TEMPLATES = {
 };
 
 export async function getStaticPaths() {
-  const pageSlugs = [
-    { sk: 'o-nas', en: 'about', template: 'about' },
-    { sk: 'sluzby', en: 'services', template: 'services' },
-    { sk: 'svadobne-saty', en: 'dresses', template: 'dresses' },
-    { sk: 'spolocenske-saty', en: 'formal-dresses', template: 'formalDresses' },
-    { sk: 'galeria', en: 'galeria', template: 'gallery' },
-    { sk: 'komisny-predaj', en: 'consignment', template: 'consignment' },
-    { sk: 'prenajom-dekoracii', en: 'decorations', template: 'decorations' },
-    { sk: 'partneri', en: 'partners', template: 'partners' },
-    { sk: 'kontakt', en: 'contact', template: 'contact' },
-    { sk: 'reklamacny-poriadok', en: 'complaint-policy', template: 'complaintPolicy' },
-  ];
-  
   const paths = [];
-  
-  // Main pages
-  for (const page of pageSlugs) {
+
+  // Content pages (see 05-lib/routes.ts)
+  for (const page of CONTENT_PAGES) {
     // SK at root
     paths.push({ params: { rest: page.sk }, props: { lang: 'sk', template: page.template, skSlug: page.sk } });
     // EN at /en/...

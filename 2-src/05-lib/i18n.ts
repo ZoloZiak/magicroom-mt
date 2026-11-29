@@ -1,20 +1,13 @@
+import { CONTENT_PAGES } from './routes';
+
 export type Language = 'sk' | 'en';
 
 export const DEFAULT_LANGUAGE: Language = 'sk';
 
-// Mapovanie SK na EN slugy (bez úvodného lomítka)
-export const SLUG_MAP: Record<string, string> = {
-  'o-nas': 'about',
-  'sluzby': 'services',
-  'svadobne-saty': 'dresses',
-  'spolocenske-saty': 'formal-dresses',
-  'galeria': 'galeria',
-  'komisny-predaj': 'consignment',
-  'prenajom-dekoracii': 'decorations',
-  'partneri': 'partners',
-  'kontakt': 'contact',
-  'reklamacny-poriadok': 'complaint-policy',
-};
+// Mapovanie SK na EN slugy (bez úvodného lomítka), odvodené z 05-lib/routes.ts
+export const SLUG_MAP: Record<string, string> = Object.fromEntries(
+  CONTENT_PAGES.map(({ sk, en }) => [sk, en])
+);
 
 // Inverzné mapovanie EN na SK
 export const REVERSE_SLUG_MAP: Record<string, string> = Object.fromEntries(
