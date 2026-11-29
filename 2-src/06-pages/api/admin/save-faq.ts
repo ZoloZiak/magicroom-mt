@@ -1,13 +1,11 @@
 import type { APIRoute } from 'astro';
+import { githubError, json, jsonBare, methodNotAllowed, tokenMissing } from '@/05-lib/api';
+import { getGithubToken, updateContentJson } from '@/05-lib/github-content';
 
-import { methodNotAllowed } from '@/05-lib/api';
-const GITHUB_API = 'https://api.github.com';
-const REPO_OWNER = 'ZoloZiak';
-const REPO_NAME = 'magicroom-mt';
-const BRANCH = 'main';
+type Faq = { question: string; answer: string };
+type FaqFile = { sk: Faq[]; en: Faq[] };
 
 export const POST: APIRoute = async ({ request }) => {
-
   try {
     const formData = await request.formData();
     const questionSk = formData.get('questionSk') as string;
@@ -16,71 +14,23 @@ export const POST: APIRoute = async ({ request }) => {
     const answerEn = formData.get('answerEn') as string;
 
     if (!questionSk || !answerSk || !questionEn || !answerEn) {
-      return new Response(JSON.stringify({ error: 'Chýbajú povinné polia' }), { status: 400 });
+      return jsonBare({ error: 'Chýbajú povinné polia' }, 400);
     }
 
-    const GITHUB_TOKEN = import.meta.env.GITHUB_TOKEN;
-    if (!GITHUB_TOKEN) {
-      return new Response(JSON.stringify({ error: 'GitHub token not configured' }), { status: 500 });
-    }
+    const token = getGithubToken();
+    if (!token) return tokenMissing();
 
-    // Get current faqs.json
-    const faqsPath = '1-content/02-json/faqs.json';
-    const url = `${GITHUB_API}/repos/${REPO_OWNER}/${REPO_NAME}/contents/${faqsPath}?ref=${BRANCH}`;
-    
-    const response = await fetch(url, {
-      headers: {
-        'Authorization': `Bearer ${GITHUB_TOKEN}`,
-        'Accept': 'application/vnd.github+json'
-      }
-    });
+    const res = await updateContentJson<FaqFile>('faqs.json', token, { sk: [], en: [] }, (faqs) => {
+      faqs.sk.push({ question: questionSk, answer: answerSk });
+      faqs.en.push({ question: questionEn, answer: answerEn });
+      return faqs;
+    }, 'Add FAQ via Admin');
+    if (!res.ok) return githubError(res);
 
-    let sha = null;
-    let currentFaqs = { sk: [], en: [] };
-    
-    if (response.ok) {
-      const data = await response.json();
-      sha = data.sha;
-      currentFaqs = JSON.parse(decodeURIComponent(escape(atob(data.content))));
-    }
-
-    // Add new FAQ
-    currentFaqs.sk.push({ question: questionSk, answer: answerSk });
-    currentFaqs.en.push({ question: questionEn, answer: answerEn });
-
-    // Save to GitHub
-    const newContent = btoa(unescape(encodeURIComponent(JSON.stringify(currentFaqs, null, 2))));
-    
-    const updateResponse = await fetch(url, {
-      method: 'PUT',
-      headers: {
-        'Authorization': `Bearer ${GITHUB_TOKEN}`,
-        'Content-Type': 'application/json',
-        'Accept': 'application/vnd.github+json'
-      },
-      body: JSON.stringify({
-        message: `Add FAQ via Admin`,
-        content: newContent,
-        branch: BRANCH,
-        sha: sha
-      })
-    });
-
-    if (!updateResponse.ok) {
-      const error = await updateResponse.json();
-      return new Response(JSON.stringify({ error: error.message }), { status: updateResponse.status });
-    }
-
-    return new Response(JSON.stringify({ success: true, message: 'FAQ pridaná!' }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return json({ success: true, message: 'FAQ pridaná!' });
   } catch (error) {
     console.error('Save FAQ error:', error);
-    return new Response(JSON.stringify({ error: 'Chyba pri ukladaní' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return json({ error: 'Chyba pri ukladaní' }, 500);
   }
 };
 

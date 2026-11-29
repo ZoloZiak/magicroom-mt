@@ -1,156 +1,87 @@
 import type { APIRoute } from 'astro';
+import { githubError, json, methodNotAllowed, tokenMissing } from '@/05-lib/api';
+import { collectIndexed, field } from '@/05-lib/form';
+import { encodeFile, getGithubToken, updateContentJson, writeRepoFile } from '@/05-lib/github-content';
 
-import { methodNotAllowed } from '@/05-lib/api';
-const GITHUB_API = 'https://api.github.com';
-const REPO_OWNER = 'ZoloZiak';
-const REPO_NAME = 'magicroom-mt';
-const BRANCH = 'main';
-const DRESSES_PATH = '1-content/02-json/dresses.json';
+const DRESS_IMAGES_DIR = '1-content/01-images/dresses';
+
+function readNewDress(formData: FormData) {
+  const id = field(formData, 'dress[id]');
+  return {
+    id,
+    name: field(formData, 'dress[name]'),
+    price: parseInt(field(formData, 'dress[price]')) || 0,
+    size: field(formData, 'dress[size]') || '',
+    color: field(formData, 'dress[color]') || '',
+    style: field(formData, 'dress[style]') || '',
+    status: field(formData, 'dress[status]') || 'available',
+    description: field(formData, 'dress[description]') || '',
+    details: field(formData, 'dress[details]') || '',
+    type: 'new',
+    featured: false,
+    images: [id],
+  };
+}
+
+function readEditedDresses(formData: FormData) {
+  return collectIndexed(formData, (i) => `dresses[${i}][id]`, (i) => ({
+    id: field(formData, `dresses[${i}][id]`),
+    name: field(formData, `dresses[${i}][name]`),
+    price: parseInt(field(formData, `dresses[${i}][price]`)) || 0,
+    size: field(formData, `dresses[${i}][size]`),
+    color: field(formData, `dresses[${i}][color]`),
+    style: field(formData, `dresses[${i}][style]`),
+    status: field(formData, `dresses[${i}][status]`),
+    description: field(formData, `dresses[${i}][description]`),
+    details: field(formData, `dresses[${i}][details]`),
+    type: 'new',
+    featured: false,
+    images: [],
+  }));
+}
+
+async function uploadDressImage(token: string, id: string, file: File) {
+  const filename = `${id}.jpg`;
+  await writeRepoFile(`${DRESS_IMAGES_DIR}/${filename}`, token, await encodeFile(file), `Add dress image ${filename} via Admin`, undefined, false);
+}
 
 export const POST: APIRoute = async ({ request }) => {
   try {
     const contentType = request.headers.get('content-type') || '';
-    const GITHUB_TOKEN = import.meta.env.GITHUB_TOKEN;
-    
-    if (!GITHUB_TOKEN) {
-      return new Response(JSON.stringify({ error: 'GitHub token not configured' }), { status: 500 });
-    }
-    
-    // Get current dresses.json from GitHub
-    const url = `${GITHUB_API}/repos/${REPO_OWNER}/${REPO_NAME}/contents/${DRESSES_PATH}?ref=${BRANCH}`;
-    
-    const getResponse = await fetch(url, {
-      headers: {
-        'Authorization': `Bearer ${GITHUB_TOKEN}`,
-        'Accept': 'application/vnd.github+json'
+    const token = getGithubToken();
+    if (!token) return tokenMissing();
+
+    const res = await updateContentJson<any>('dresses.json', token, { dresses: [] }, async (data) => {
+      if (contentType.includes('application/json')) {
+        // JSON request: delete/add actions
+        const body = await request.json();
+        if (body.action === 'delete') {
+          data.dresses = body.dresses || [];
+        } else if (body.action === 'add') {
+          const newDress = body.dress;
+          newDress.images = [newDress.id];
+          data.dresses.push(newDress);
+        }
+        return data;
       }
-    });
-    
-    let sha = null;
-    let currentData: any = { dresses: [] };
-    
-    if (getResponse.ok) {
-      const data = await getResponse.json();
-      sha = data.sha;
-      currentData = JSON.parse(decodeURIComponent(escape(atob(data.content))));
-    }
-    
-    // Handle JSON request (delete/add actions)
-    if (contentType.includes('application/json')) {
-      const body = await request.json();
-      
-      if (body.action === 'delete') {
-        currentData.dresses = body.dresses || [];
-      } else if (body.action === 'add') {
-        const newDress = body.dress;
-        newDress.images = [newDress.id];
-        currentData.dresses.push(newDress);
-      }
-    } else {
-      // Handle FormData request
+
       const formData = await request.formData();
-      const action = formData.get('action') as string;
-      
-      if (action === 'add') {
-        const newDress = {
-          id: formData.get('dress[id]') as string,
-          name: formData.get('dress[name]') as string,
-          price: parseInt(formData.get('dress[price]') as string) || 0,
-          size: formData.get('dress[size]') as string || '',
-          color: formData.get('dress[color]') as string || '',
-          style: formData.get('dress[style]') as string || '',
-          status: formData.get('dress[status]') as string || 'available',
-          description: formData.get('dress[description]') as string || '',
-          details: formData.get('dress[details]') as string || '',
-          type: 'new',
-          featured: false,
-          images: [formData.get('dress[id]') as string]
-        };
-        
-        // Upload image if provided
+      if (field(formData, 'action') === 'add') {
+        const newDress = readNewDress(formData);
         const file = formData.get('file') as File;
-        if (file && file.size > 0) {
-          const arrayBuffer = await file.arrayBuffer();
-          const base64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)));
-          const filename = `${newDress.id}.jpg`;
-          const filePath = `1-content/01-images/dresses/${filename}`;
-          
-          const imageUrl = `${GITHUB_API}/repos/${REPO_OWNER}/${REPO_NAME}/contents/${filePath}`;
-          
-          await fetch(imageUrl, {
-            method: 'PUT',
-            headers: {
-              'Authorization': `Bearer ${GITHUB_TOKEN}`,
-              'Content-Type': 'application/json',
-              'Accept': 'application/vnd.github+json'
-            },
-            body: JSON.stringify({
-              message: `Add dress image ${filename} via Admin`,
-              content: base64,
-              branch: BRANCH
-            })
-          });
-        }
-        
-        currentData.dresses.push(newDress);
+        if (file && file.size > 0) await uploadDressImage(token, newDress.id, file);
+        data.dresses.push(newDress);
       } else {
-        // Edit existing dresses
-        const dresses: any[] = [];
-        let i = 0;
-        while (formData.has(`dresses[${i}][id]`)) {
-          dresses.push({
-            id: formData.get(`dresses[${i}][id]`) as string,
-            name: formData.get(`dresses[${i}][name]`) as string,
-            price: parseInt(formData.get(`dresses[${i}][price]`) as string) || 0,
-            size: formData.get(`dresses[${i}][size]`) as string,
-            color: formData.get(`dresses[${i}][color]`) as string,
-            style: formData.get(`dresses[${i}][style]`) as string,
-            status: formData.get(`dresses[${i}][status]`) as string,
-            description: formData.get(`dresses[${i}][description]`) as string,
-            details: formData.get(`dresses[${i}][details]`) as string,
-            type: 'new',
-            featured: false,
-            images: []
-          });
-          i++;
-        }
-        currentData.dresses = dresses;
+        data.dresses = readEditedDresses(formData);
       }
-    }
-    
-    // Save to GitHub
-    const newContent = btoa(unescape(encodeURIComponent(JSON.stringify(currentData, null, 2))));
-    
-    const updateResponse = await fetch(url, {
-      method: 'PUT',
-      headers: {
-        'Authorization': `Bearer ${GITHUB_TOKEN}`,
-        'Content-Type': 'application/json',
-        'Accept': 'application/vnd.github+json'
-      },
-      body: JSON.stringify({
-        message: 'Update dresses.json via Admin',
-        content: newContent,
-        branch: BRANCH,
-        sha: sha
-      })
-    });
-    
-    if (!updateResponse.ok) {
-      const error = await updateResponse.json();
-      return new Response(JSON.stringify({ error: error.message }), { status: updateResponse.status });
-    }
-    
-    return new Response(JSON.stringify({ success: true, message: 'Uložené!' }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
+      return data;
+    }, 'Update dresses.json via Admin');
+    if (!res.ok) return githubError(res);
+
+    return json({ success: true, message: 'Uložené!' });
   } catch (error) {
     console.error('Save dresses error:', error);
-    return new Response(JSON.stringify({ error: 'Chyba pri ukladaní' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return json({ error: 'Chyba pri ukladaní' }, 500);
   }
 };
 
