@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { getAnalytics, saveAnalytics, simpleId } from '@/05-lib/storage';
+import { isAdmin, unauthorized } from '@/05-lib/admin-auth';
 
 export const prerender = false;
 
@@ -72,7 +73,9 @@ export const POST: APIRoute = async ({ request }) => {
   }
 };
 
-export const GET: APIRoute = async () => {
+// Contains booking names, phones and emails: admin only.
+export const GET: APIRoute = async ({ cookies }) => {
+  if (!isAdmin(cookies)) return unauthorized();
   const analytics = await getAnalytics();
   return new Response(JSON.stringify(analytics), {
     status: 200,

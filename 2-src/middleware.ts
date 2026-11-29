@@ -1,4 +1,5 @@
 import { defineMiddleware } from 'astro:middleware';
+import { isAdmin } from './05-lib/admin-auth';
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { url, cookies, redirect } = context;
@@ -6,9 +7,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   // 1. Protect all /admin routes except /admin/login
   if (pathname.startsWith('/admin') && !pathname.startsWith('/admin/login')) {
-    const sessionId = cookies.get('admin-session')?.value;
-
-    if (!sessionId) {
+    if (!isAdmin(cookies)) {
       return redirect('/admin/login');
     }
   }

@@ -1,9 +1,11 @@
 import type { APIRoute } from 'astro';
 import { githubError, json, methodNotAllowed, tokenMissing } from '@/05-lib/api';
 import { collectIndexed, field } from '@/05-lib/form';
+import { isAdmin, unauthorized } from '@/05-lib/admin-auth';
 import { getGithubToken, updateContentJson } from '@/05-lib/github-content';
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!isAdmin(cookies)) return unauthorized();
   try {
     const token = getGithubToken();
     if (!token) return tokenMissing();

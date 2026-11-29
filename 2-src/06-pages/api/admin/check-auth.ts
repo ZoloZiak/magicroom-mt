@@ -1,13 +1,11 @@
 import type { APIRoute } from 'astro';
+import { isAdmin } from '@/05-lib/admin-auth';
 
 export const prerender = false;
 
 export const GET: APIRoute = async ({ cookies, redirect }) => {
-  const session = cookies.get('admin-session');
-  
-  if (!session?.value) {
+  if (!isAdmin(cookies)) {
     return redirect('/admin/login');
   }
-  
   return new Response(null, { status: 200 });
 };

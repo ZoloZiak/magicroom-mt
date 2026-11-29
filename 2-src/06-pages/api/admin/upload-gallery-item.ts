@@ -1,9 +1,13 @@
 import type { APIRoute } from 'astro';
 import { githubError, json, jsonBare, methodNotAllowed, tokenMissing } from '@/05-lib/api';
 import { field } from '@/05-lib/form';
+import { isAdmin, unauthorized } from '@/05-lib/admin-auth';
 import { encodeFile, getGithubToken, updateContentJson, writeRepoFile } from '@/05-lib/github-content';
 
-export const POST: APIRoute = async ({ request }) => {
+const SAFE_SEGMENT = /^[a-z0-9-]+$/;
+
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!isAdmin(cookies)) return unauthorized();
   try {
     const formData = await request.formData();
     const file = formData.get('file') as File;
@@ -17,11 +21,15 @@ export const POST: APIRoute = async ({ request }) => {
       return jsonBare({ error: 'No file provided' }, 400);
     }
 
+    if (!SAFE_SEGMENT.test(folder)) {
+      return jsonBare({ error: 'Invalid folder' }, 400);
+    }
+
     const token = getGithubToken();
     if (!token) return tokenMissing();
 
     const base64 = await encodeFile(file);
-    const originalName = file.name.replace(/\s+/g, '-').toLowerCase();
+    const originalName = file.name.replace(/\s+/g, '-').toLowerCase().replace(/[^a-z0-9._-]/g, '');
     const filename = `${Date.now()}-${originalName}`;
     const filePath = `public/images/${folder}/${filename}`;
 

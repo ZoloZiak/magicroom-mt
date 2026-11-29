@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest';
 
 describe('Admin Dashboard Analytics', () => {
   const mockAnalyticsData = {
@@ -48,21 +48,44 @@ describe('Admin Dashboard Analytics', () => {
   });
 });
 
-describe('Admin Authentication', () => {
-  const ADMIN_PASSWORD = 'magic2026';
+describe('Admin Authentication (05-lib/admin-auth)', () => {
+  beforeEach(() => {
+    vi.stubEnv('ADMIN_PASSWORD', 'test-password');
+    vi.stubEnv('ADMIN_SESSION_SECRET', '');
+  });
+  afterEach(() => vi.unstubAllEnvs());
 
-  it('should validate correct password', () => {
-    expect(ADMIN_PASSWORD).toBe('magic2026');
+  it('accepts only the configured password', async () => {
+    const { checkPassword } = await import('@/05-lib/admin-auth');
+    expect(checkPassword('test-password')).toBe(true);
+    expect(checkPassword('wrongpassword')).toBe(false);
+    expect(checkPassword('')).toBe(false);
   });
 
-  it('should reject empty password', () => {
-    const isValid = (password: string) => password === ADMIN_PASSWORD && password.length > 0;
-    expect(isValid('')).toBe(false);
+  it('rejects every password when ADMIN_PASSWORD is not set', async () => {
+    vi.stubEnv('ADMIN_PASSWORD', '');
+    const { checkPassword } = await import('@/05-lib/admin-auth');
+    expect(checkPassword('')).toBe(false);
+    expect(checkPassword('anything')).toBe(false);
   });
 
-  it('should reject incorrect password', () => {
-    const isValid = (password: string) => password === ADMIN_PASSWORD;
-    expect(isValid('wrongpassword')).toBe(false);
+  it('accepts a signed session token and rejects forged ones', async () => {
+    const { createSessionToken, isValidSessionToken } = await import('@/05-lib/admin-auth');
+    const token = createSessionToken();
+    expect(isValidSessionToken(token)).toBe(true);
+    expect(isValidSessionToken('authenticated')).toBe(false); // old constant cookie
+    expect(isValidSessionToken(undefined)).toBe(false);
+    const [exp, sig] = token.split('.');
+    expect(isValidSessionToken(`${Number(exp) + 1}.${sig}`)).toBe(false);
+  });
+
+  it('rejects expired tokens and tokens after a password change', async () => {
+    const { createSessionToken, isValidSessionToken, SESSION_MAX_AGE } = await import('@/05-lib/admin-auth');
+    const now = Date.now();
+    const token = createSessionToken(now);
+    expect(isValidSessionToken(token, now + SESSION_MAX_AGE * 1000 + 1)).toBe(false);
+    vi.stubEnv('ADMIN_PASSWORD', 'rotated');
+    expect(isValidSessionToken(token, now)).toBe(false);
   });
 });
 

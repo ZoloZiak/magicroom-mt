@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 
 const ADMIN_URL = '/admin/login';
-const ADMIN_PASSWORD = 'magic2026';
+// Set ADMIN_PASSWORD in the environment (CI uses the repo secret).
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? '';
 
 test.describe('Admin Pages (Static Build)', () => {
   // Use a beforeAll or beforeEach to log in if we want to share state,

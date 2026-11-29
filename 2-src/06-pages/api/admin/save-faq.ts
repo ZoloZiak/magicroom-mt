@@ -1,11 +1,13 @@
 import type { APIRoute } from 'astro';
 import { githubError, json, jsonBare, methodNotAllowed, tokenMissing } from '@/05-lib/api';
+import { isAdmin, unauthorized } from '@/05-lib/admin-auth';
 import { getGithubToken, updateContentJson } from '@/05-lib/github-content';
 
 type Faq = { question: string; answer: string };
 type FaqFile = { sk: Faq[]; en: Faq[] };
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!isAdmin(cookies)) return unauthorized();
   try {
     const formData = await request.formData();
     const questionSk = formData.get('questionSk') as string;

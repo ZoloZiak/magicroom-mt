@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { githubError, json, methodNotAllowed, tokenMissing } from '@/05-lib/api';
 import { collectIndexed, field } from '@/05-lib/form';
+import { isAdmin, unauthorized } from '@/05-lib/admin-auth';
 import { encodeFile, getGithubToken, updateContentJson, writeRepoFile } from '@/05-lib/github-content';
 
 const DRESS_IMAGES_DIR = '1-content/01-images/dresses';
@@ -45,7 +46,8 @@ async function uploadDressImage(token: string, id: string, file: File) {
   await writeRepoFile(`${DRESS_IMAGES_DIR}/${filename}`, token, await encodeFile(file), `Add dress image ${filename} via Admin`, undefined, false);
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!isAdmin(cookies)) return unauthorized();
   try {
     const contentType = request.headers.get('content-type') || '';
     const token = getGithubToken();

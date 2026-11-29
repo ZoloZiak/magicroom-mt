@@ -1,7 +1,10 @@
 import type { APIRoute } from 'astro';
 import { githubError, json, jsonBare, methodNotAllowed, tokenMissing } from '@/05-lib/api';
 import { collectIndexed, field } from '@/05-lib/form';
+import { isAdmin, unauthorized } from '@/05-lib/admin-auth';
 import { getGithubToken, updateContentJson } from '@/05-lib/github-content';
+
+const SAFE_NAME = /^[a-z0-9-]+$/;
 
 function readPackages(formData: FormData, prefix: 'sk_packages' | 'en_packages') {
   return collectIndexed(formData, (i) => `${prefix}[${i}][name]_edit`, (i) => ({
@@ -20,7 +23,8 @@ function readExtras(formData: FormData, prefix: 'sk_extra' | 'en_extra') {
   }));
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!isAdmin(cookies)) return unauthorized();
   try {
     const token = getGithubToken();
     if (!token) return tokenMissing();
@@ -29,6 +33,10 @@ export const POST: APIRoute = async ({ request }) => {
     const fileName = field(formData, 'file');
     if (!fileName) {
       return jsonBare({ error: 'Missing file name' }, 400);
+    }
+    // Only plain names of files in 1-content/02-json (no ../ path tricks)
+    if (!SAFE_NAME.test(fileName)) {
+      return jsonBare({ error: 'Invalid file name' }, 400);
     }
 
     const res = await updateContentJson<any>(`${fileName}.json`, token, {}, (data) => {
