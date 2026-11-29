@@ -96,7 +96,7 @@ Before committing, verify:
 | Page structure | `src/pages/[lang]/*` or `src/components/templates/*` |
 | Navigation links | `src/data/site.ts` |
 | Booking form logic | `src/components/forms/BookingForm.astro` |
-| Data/images | `src/data/content.ts` |
+| Data/images | `2-src/03-data/content/` |
 
 ---
 
