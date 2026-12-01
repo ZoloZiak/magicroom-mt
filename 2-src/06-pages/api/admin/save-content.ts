@@ -1,143 +1,57 @@
 import type { APIRoute } from 'astro';
+import { githubError, json, jsonBare, methodNotAllowed, tokenMissing } from '@/05-lib/api';
+import { collectIndexed, field } from '@/05-lib/form';
+import { isAdmin, unauthorized } from '@/05-lib/admin-auth';
+import { getGithubToken, updateContentJson } from '@/05-lib/github-content';
 
-import { methodNotAllowed } from '@/05-lib/api';
-const GITHUB_API = 'https://api.github.com';
-const REPO_OWNER = import.meta.env.GITHUB_REPO_OWNER || process.env.GITHUB_REPO_OWNER || 'ZoloZiak';
-const REPO_NAME = import.meta.env.GITHUB_REPO_NAME || process.env.GITHUB_REPO_NAME || 'magicroom-mt';
-const BRANCH = 'main';
+const SAFE_NAME = /^[a-z0-9-]+$/;
 
-export const POST: APIRoute = async ({ request }) => {
+function readPackages(formData: FormData, prefix: 'sk_packages' | 'en_packages') {
+  return collectIndexed(formData, (i) => `${prefix}[${i}][name]_edit`, (i) => ({
+    name: field(formData, `${prefix}[${i}][name]_edit`),
+    price: field(formData, `${prefix}[${i}][price]_edit`),
+    description: field(formData, `${prefix}[${i}][description]_edit`),
+    features: field(formData, `${prefix}[${i}][features]_edit`).split(',').map((f) => f.trim()),
+  }));
+}
+
+function readExtras(formData: FormData, prefix: 'sk_extra' | 'en_extra') {
+  return collectIndexed(formData, (i) => `${prefix}[${i}][title]_edit`, (i) => ({
+    title: field(formData, `${prefix}[${i}][title]_edit`),
+    price: field(formData, `${prefix}[${i}][price]_edit`),
+    description: field(formData, `${prefix}[${i}][description]_edit`),
+  }));
+}
+
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!isAdmin(cookies)) return unauthorized();
   try {
-    const GITHUB_TOKEN = import.meta.env.GITHUB_TOKEN;
-    
-    if (!GITHUB_TOKEN) {
-      return new Response(JSON.stringify({ error: 'GitHub token not configured' }), { status: 500 });
-    }
-    
-    const formData = await request.formData();
-    const fileName = formData.get('file') as string;
-    
-    if (!fileName) {
-      return new Response(JSON.stringify({ error: 'Missing file name' }), { status: 400 });
-    }
-    
-    const filePath = `1-content/02-json/${fileName}.json`;
-    const url = `${GITHUB_API}/repos/${REPO_OWNER}/${REPO_NAME}/contents/${filePath}?ref=${BRANCH}`;
-    
-    // Get current file from GitHub
-    const getResponse = await fetch(url, {
-      headers: {
-        'Authorization': `Bearer ${GITHUB_TOKEN}`,
-        'Accept': 'application/vnd.github+json'
-      }
-    });
-    
-    let sha = null;
-    let data: any = {};
-    
-    if (getResponse.ok) {
-      const fileData = await getResponse.json();
-      sha = fileData.sha;
-      data = JSON.parse(decodeURIComponent(escape(atob(fileData.content))));
-    }
-    
-    // Process form data based on file type
-    if (fileName === 'services') {
-      // Process SK packages
-      const skPackages: any[] = [];
-      let i = 0;
-      while (formData.has(`sk_packages[${i}][name]_edit`)) {
-        skPackages.push({
-          name: formData.get(`sk_packages[${i}][name]_edit`) as string,
-          price: formData.get(`sk_packages[${i}][price]_edit`) as string,
-          description: formData.get(`sk_packages[${i}][description]_edit`) as string,
-          features: (formData.get(`sk_packages[${i}][features]_edit`) as string).split(',').map(f => f.trim())
-        });
-        i++;
-      }
-      
-      // Process SK extra
-      const skExtra: any[] = [];
-      i = 0;
-      while (formData.has(`sk_extra[${i}][title]_edit`)) {
-        skExtra.push({
-          title: formData.get(`sk_extra[${i}][title]_edit`) as string,
-          price: formData.get(`sk_extra[${i}][price]_edit`) as string,
-          description: formData.get(`sk_extra[${i}][description]_edit`) as string
-        });
-        i++;
-      }
-      
-      // Process EN packages
-      const enPackages: any[] = [];
-      i = 0;
-      while (formData.has(`en_packages[${i}][name]_edit`)) {
-        enPackages.push({
-          name: formData.get(`en_packages[${i}][name]_edit`) as string,
-          price: formData.get(`en_packages[${i}][price]_edit`) as string,
-          description: formData.get(`en_packages[${i}][description]_edit`) as string,
-          features: (formData.get(`en_packages[${i}][features]_edit`) as string).split(',').map(f => f.trim())
-        });
-        i++;
-      }
-      
-      // Process EN extra
-      const enExtra: any[] = [];
-      i = 0;
-      while (formData.has(`en_extra[${i}][title]_edit`)) {
-        enExtra.push({
-          title: formData.get(`en_extra[${i}][title]_edit`) as string,
-          price: formData.get(`en_extra[${i}][price]_edit`) as string,
-          description: formData.get(`en_extra[${i}][description]_edit`) as string
-        });
-        i++;
-      }
+    const token = getGithubToken();
+    if (!token) return tokenMissing();
 
-      data = {
-        sk: {
-          packages: skPackages,
-          extra: skExtra
-        },
-        en: {
-          packages: enPackages,
-          extra: enExtra
-        }
+    const formData = await request.formData();
+    const fileName = field(formData, 'file');
+    if (!fileName) {
+      return jsonBare({ error: 'Missing file name' }, 400);
+    }
+    // Only plain names of files in 1-content/02-json (no ../ path tricks)
+    if (!SAFE_NAME.test(fileName)) {
+      return jsonBare({ error: 'Invalid file name' }, 400);
+    }
+
+    const res = await updateContentJson<any>(`${fileName}.json`, token, {}, (data) => {
+      if (fileName !== 'services') return data;
+      return {
+        sk: { packages: readPackages(formData, 'sk_packages'), extra: readExtras(formData, 'sk_extra') },
+        en: { packages: readPackages(formData, 'en_packages'), extra: readExtras(formData, 'en_extra') },
       };
-    }
-    
-    // Save to GitHub
-    const newContent = btoa(unescape(encodeURIComponent(JSON.stringify(data, null, 2))));
-    
-    const updateResponse = await fetch(url, {
-      method: 'PUT',
-      headers: {
-        'Authorization': `Bearer ${GITHUB_TOKEN}`,
-        'Content-Type': 'application/json',
-        'Accept': 'application/vnd.github+json'
-      },
-      body: JSON.stringify({
-        message: `Update ${fileName}.json via Admin`,
-        content: newContent,
-        branch: BRANCH,
-        sha: sha
-      })
-    });
-    
-    if (!updateResponse.ok) {
-      const error = await updateResponse.json();
-      return new Response(JSON.stringify({ error: error.message }), { status: updateResponse.status });
-    }
-    
-    return new Response(JSON.stringify({ success: true, message: 'Uložené!' }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    }, `Update ${fileName}.json via Admin`);
+    if (!res.ok) return githubError(res);
+
+    return json({ success: true, message: 'Uložené!' });
   } catch (error) {
     console.error('Save content error:', error);
-    return new Response(JSON.stringify({ error: 'Chyba pri ukladaní' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return json({ error: 'Chyba pri ukladaní' }, 500);
   }
 };
 

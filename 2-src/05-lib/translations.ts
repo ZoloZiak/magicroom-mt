@@ -1,8 +1,5 @@
-import type { Language as Lang } from './i18n';
-import { SLUG_MAP, REVERSE_SLUG_MAP, getRelativeHref } from './i18n';
-
-export type Language = Lang;
-export { getRelativeHref };
+/** UI strings for SK/EN. Language helpers and slug mapping live in ./i18n. */
+import type { Language } from './i18n';
 
 export interface Translations {
   nav: {

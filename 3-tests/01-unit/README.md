@@ -3,36 +3,32 @@
 ## Test Commands
 
 ```bash
-npm run test          # Unit tests (69 tests)
-npm run test:e2e     # E2E tests (135 tests)
+npm run test          # Unit tests (109 tests)
+npm run test:e2e     # E2E tests (165 tests)
 npm run test:watch   # Watch mode
 ```
 
 ## Test Structure
 
 ```
-testing/                    # UNIT TESTS (Vitest)
-├── mobile-menu.test.ts     # 11 tests — mobile menu logic
-├── site.test.ts            # 20 tests — config, navigation, schemas
-├── content.test.ts         # 25 tests — services, catalog, content
-├── analytics.test.ts       # 13 tests — GA4 tracking
-└── README.md              # This file
+3-tests/01-unit/            # UNIT TESTS (Vitest)
+├── admin.test.ts           # admin dashboard math, admin-auth (password, signed session)
+├── analytics.test.ts       # GA4 tracking
+├── content.test.ts         # data integrity of 1-content/02-json via 03-data/content
+├── github-content.test.ts  # GitHub Contents API helpers, admin form parsing
+├── i18n.test.ts            # SK/EN slug mapping and URL switching
+├── mobile-menu.test.ts     # mobile menu logic
+└── site.test.ts            # config, navigation, schemas
 
-e2e/                        # E2E TESTS (Playwright)
-├── mobile-menu.spec.ts     # 15 tests — mobile menu UX
-├── seo.spec.ts            # SEO tests (meta, schema, sitemap)
-├── analytics.spec.ts      # GA4 tracking tests
-├── accessibility.spec.ts  # A11y tests
-├── routes.spec.ts         # All pages return 200
-└── ...
+3-tests/02-e2e/             # E2E TESTS (Playwright), needs ADMIN_PASSWORD for admin specs
 ```
 
 ## Current Coverage
 
 | Type | Count | Status |
 |------|-------|--------|
-| Unit tests | 69 | ✅ Passing |
-| E2E tests | 135 | ✅ Passing |
+| Unit tests | 109 | ✅ Passing |
+| E2E tests | 165 | ✅ Passing |
 | Mobile menu tests | 15 | ✅ Passing |
 
 ## CI/CD
